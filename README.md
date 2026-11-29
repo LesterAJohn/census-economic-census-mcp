@@ -23,7 +23,7 @@ The preserved source documents are in [API-DOCS.md](API-DOCS.md) and [docs/](doc
 - Postgres configuration, agent config, tasks, memory, schedules, grants, audit data, and checkpoints.
 - Mandatory agent/A2A and dedicated pg-boss worker infrastructure in supported Compose flows.
 - Vault Raft persistence, managed unseal-key init ordering, and external Vault/Postgres deployment support.
-- Native HTTPS enabled by default; externally provisioned certificate and key only.
+- Plaintext HTTP by default for loopback or trusted internal reverse-proxy use; optional native HTTPS remains supported.
 
 `MCP_SERVER_NAME=census-economic-census-mcp` is the single naming source. Current Postgres objects use the `census_economic_census_mcp_` prefix, LangGraph uses `census_economic_census_mcp_langgraph`, pg-boss uses `census_economic_census_mcp_pgboss`, and Vault paths begin with `census-economic-census-mcp/`. `APP_NAME` is only a legacy migration source. Changing `MCP_SERVER_NAME` changes these namespaces and requires an explicit migration plan.
 
@@ -129,11 +129,12 @@ MCP_TRANSPORT_MODE=stdio npm run start:stdio
 
 For HTTP/A2A:
 
-1. Put an externally provisioned `server.crt` and `server.key` in `certs/` (ignored by Git), or explicitly set certificate paths.
-2. Set `MCP_HTTP_TLS_ENABLED=true` and the two certificate paths.
-3. Start `npm run start:http`.
+1. Start `npm run start:http` with the default `MCP_HTTP_TLS_ENABLED=false`.
+2. Keep the listener on loopback (`MCP_HTTP_HOST=127.0.0.1`) or behind a trusted internal TLS-terminating reverse proxy. Do not expose plaintext HTTP directly to the public internet.
 
-The default HTTPS MCP endpoint is `https://127.0.0.1:3000/mcp`; health is `/healthz`; A2A is `/a2a`; the public Agent Card is `/.well-known/agent-card.json`.
+The default MCP endpoint is `http://127.0.0.1:3000/mcp`; health is `/healthz`; A2A is `/a2a`; the public Agent Card is `/.well-known/agent-card.json`.
+
+To use native TLS instead, set `MCP_HTTP_TLS_ENABLED=true`, `MCP_HTTP_TLS_CERT_PATH`, and `MCP_HTTP_TLS_KEY_PATH` to externally provisioned files. Optional passphrase and minimum-version settings remain supported. No production certificate or private key is generated, committed, or required for the default HTTP path.
 
 Start both transports with `npm run start:both`. The supported worker is a separate process:
 
@@ -157,7 +158,7 @@ Inference is intentionally not preconfigured. A fresh installation can start MCP
 }
 ```
 
-For HTTP use `https://host:3000/mcp` and a Vault-index or OAuth bearer token. Do not put bearer tokens in committed client configuration.
+For default loopback HTTP use `http://127.0.0.1:3000/mcp`. For a trusted internal deployment, clients may use the proxy's internal HTTP endpoint; a public or remote client should use an HTTPS reverse-proxy URL or a native-TLS endpoint. Always use a Vault-index or OAuth bearer token, and do not put bearer tokens in committed client configuration.
 
 ## Environment variables
 
@@ -192,8 +193,9 @@ HTTP/auth:
 - `MCP_HTTP_AUTH_MODE=token|oauth2|both`, `MCP_HTTP_TOKEN_SOURCE`
 - static/Vault token, scope, audience, OAuth provider/introspection settings
 - body/rate/IP/origin limits
-- `MCP_HTTP_TLS_ENABLED` (default `true`)
-- `MCP_HTTP_TLS_CERT_PATH`, `MCP_HTTP_TLS_KEY_PATH`
+- `MCP_HTTP_PUBLISH_HOST` (Compose host publication default `127.0.0.1`)
+- `MCP_HTTP_TLS_ENABLED` (default `false`)
+- `MCP_HTTP_TLS_CERT_PATH`, `MCP_HTTP_TLS_KEY_PATH` (required only when native TLS is enabled)
 - optional `MCP_HTTP_TLS_KEY_PASSPHRASE`, `MCP_HTTP_TLS_MIN_VERSION`
 
 Agent/A2A/schedules:
@@ -206,13 +208,15 @@ See [.env.example](.env.example) for complete values.
 
 ## Deployment and TLS
 
-[docker-compose.yml](docker-compose.yml) starts Raft-backed Vault (after `vault-unseal-key-init`), Postgres, MCP HTTP, and the dedicated agent worker. It mounts `certs/` read-only. There is no generated, committed, or fallback production certificate/key. TLS startup fails if the externally provisioned files are absent or unreadable; it does not silently downgrade to HTTP.
+[docker-compose.yml](docker-compose.yml) starts Raft-backed Vault (after `vault-unseal-key-init`), Postgres, MCP HTTP, and the dedicated agent worker. The default Compose publication is `127.0.0.1:3000` and the MCP process serves plaintext HTTP. This is suitable for loopback or an internal trusted-proxy topology only, never direct public exposure.
+
+Native TLS remains available by setting `MCP_HTTP_TLS_ENABLED=true` and supplying external certificate/key paths (with the `certs/` mount available read-only for Compose). There is no generated, committed, or fallback production certificate/key. TLS startup fails if the requested externally provisioned files are absent or unreadable; it does not silently downgrade to HTTP.
 
 ### External Services Mode
 
 Use [docker-compose.external.yml](docker-compose.external.yml) for an app-only deployment against existing Vault/Postgres. Set `VAULT_*` and `POSTGRES_*`, the same `MCP_SERVER_NAME`, and use one Postgres database for application and pg-boss state. Production Vault should use TLS and least-privilege AppRole/token policy rather than the development root token.
 
-A trusted reverse proxy may be selected explicitly with `MCP_HTTP_TLS_ENABLED=false` and `MCP_HTTP_TRUST_PROXY=true`. Keep that HTTP path internal. Rotation of native TLS material requires a process restart. Certificate provisioning, renewal, Vault Raft backup/restore, and Vault hardening are operator responsibilities documented in [vault-production/README.md](vault-production/README.md).
+A trusted reverse proxy uses the default `MCP_HTTP_TLS_ENABLED=false` together with an explicitly configured `MCP_HTTP_TRUST_PROXY=true`; keep the app-to-proxy HTTP path internal. For native TLS, enable it explicitly and configure cert/key/passphrase/min-version settings. Rotation of native TLS material requires a process restart. Certificate provisioning, renewal, Vault Raft backup/restore, and Vault hardening are operator responsibilities documented in [vault-production/README.md](vault-production/README.md).
 
 ## Agent and A2A
 
@@ -249,7 +253,7 @@ npm run inventory:check
 npm test
 ```
 
-`tests/census-service.test.js` checks all 174 mappings, API-key redaction, scoped Vault paths, allowlisting, and read-only behavior. `tests/server.integration.test.js` covers generated tool registration, admin failures, redaction, and suggestions. Existing tests retain stdio/HTTP/TLS/OAuth, Vault token fallback/lifecycle, Vault Agent listener/both modes, agent/A2A, pg-boss, schedules, rotation, namespace collision, and production-Vault behavior.
+`tests/census-service.test.js` checks all 174 mappings, API-key redaction, scoped Vault paths, allowlisting, and read-only behavior. `tests/server.integration.test.js` covers generated tool registration, admin failures, redaction, and suggestions. Existing tests retain stdio/HTTP, the plaintext TLS-disabled default, opt-in native TLS validation and HTTPS behavior, OAuth, Vault token fallback/lifecycle, Vault Agent listener/both modes, agent/A2A, pg-boss, schedules, rotation, namespace collision, and production-Vault behavior.
 
 Live Postgres agent/scheduling tests are opt-in with `MCP_AGENT_TEST_DATABASE_URL` and are reported as skipped when not configured. The base suite uses deterministic mocks/fixtures for Census and controlled scheduling.
 

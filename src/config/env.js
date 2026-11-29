@@ -214,7 +214,7 @@ export const env = {
       rateLimitWindowMs: positiveNumber("MCP_HTTP_RATE_LIMIT_WINDOW_MS", "60000"),
       rateLimitMaxRequests: positiveNumber("MCP_HTTP_RATE_LIMIT_MAX_REQUESTS", "60"),
       tls: {
-        enabled: booleanValue("MCP_HTTP_TLS_ENABLED", true),
+        enabled: booleanValue("MCP_HTTP_TLS_ENABLED", false),
         certPath: process.env.MCP_HTTP_TLS_CERT_PATH ?? "",
         keyPath: process.env.MCP_HTTP_TLS_KEY_PATH ?? "",
         keyPassphrase: process.env.MCP_HTTP_TLS_KEY_PASSPHRASE ?? "",
