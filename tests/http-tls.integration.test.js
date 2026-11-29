@@ -262,3 +262,20 @@ test("tls disabled or omitted keeps the plain HTTP listener", async () => {
     await server.close();
   }
 });
+
+test("environment defaults native HTTP TLS to disabled", () => {
+  const env = { ...process.env };
+  delete env.MCP_HTTP_TLS_ENABLED;
+  const script = [
+    "const { env } = await import('./src/config/env.js');",
+    "process.stdout.write(String(env.transport.http.tls.enabled));"
+  ].join("");
+  const result = spawnSync(process.execPath, ["--input-type=module", "--eval", script], {
+    cwd: process.cwd(),
+    env,
+    encoding: "utf8"
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "false");
+});

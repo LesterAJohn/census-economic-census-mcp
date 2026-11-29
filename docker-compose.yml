@@ -103,19 +103,20 @@ services:
       MCP_HTTP_AUTH_MODE: ${MCP_HTTP_AUTH_MODE:-token}
       MCP_HTTP_TOKEN_SOURCE: vault
       MCP_HTTP_AUTH_TOKENS: replace-me-token
-      MCP_HTTP_TRUST_PROXY: "false"
+      MCP_HTTP_TRUST_PROXY: "${MCP_HTTP_TRUST_PROXY:-false}"
       MCP_HTTP_MAX_BODY_BYTES: 1048576
       MCP_HTTP_RATE_LIMIT_WINDOW_MS: 60000
       MCP_HTTP_RATE_LIMIT_MAX_REQUESTS: 60
-      # Native TLS is the public deployment default. Provision cert/key externally.
-      MCP_HTTP_TLS_ENABLED: "${MCP_HTTP_TLS_ENABLED:-true}"
-      MCP_HTTP_TLS_CERT_PATH: ${MCP_HTTP_TLS_CERT_PATH:-/app/certs/server.crt}
-      MCP_HTTP_TLS_KEY_PATH: ${MCP_HTTP_TLS_KEY_PATH:-/app/certs/server.key}
+      # Plain HTTP is loopback-published by default. Use only with a trusted
+      # internal proxy or enable native TLS with externally provisioned files.
+      MCP_HTTP_TLS_ENABLED: "${MCP_HTTP_TLS_ENABLED:-false}"
+      MCP_HTTP_TLS_CERT_PATH: ${MCP_HTTP_TLS_CERT_PATH:-}
+      MCP_HTTP_TLS_KEY_PATH: ${MCP_HTTP_TLS_KEY_PATH:-}
       MCP_HTTP_TLS_KEY_PASSPHRASE: ${MCP_HTTP_TLS_KEY_PASSPHRASE:-}
       MCP_HTTP_TLS_MIN_VERSION: ${MCP_HTTP_TLS_MIN_VERSION:-TLSv1.2}
     command: sh -c "npm ci && npm run start:http"
     ports:
-      - "3000:3000"
+      - "${MCP_HTTP_PUBLISH_HOST:-127.0.0.1}:3000:3000"
     volumes:
       - ./:/app
       - ./certs:/app/certs:ro
