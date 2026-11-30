@@ -198,6 +198,35 @@ HTTP/auth:
 - `MCP_HTTP_TLS_CERT_PATH`, `MCP_HTTP_TLS_KEY_PATH` (required only when native TLS is enabled)
 - optional `MCP_HTTP_TLS_KEY_PASSPHRASE`, `MCP_HTTP_TLS_MIN_VERSION`
 
+### OAuth2 scopes
+
+OAuth2 introspection can require scopes from the identity provider and map provider-specific scopes to the MCP scopes used for authorization. The accepted MCP scopes are:
+
+| MCP scope | Purpose |
+| --- | --- |
+| `mcp:invoke` | Invoke agent execution tools and the A2A agent interface |
+| `mcp:agent` | Alternative scope for agent execution tools and A2A |
+| `mcp:read` | Read-level scope; included by default when seeding an HTTP token |
+| `mcp:write` | Authorize scoped mutating operations and agent capabilities |
+| `mcp:admin` | Administrative scope; also satisfies other required MCP scopes |
+| `mcp:tenancy:admin` | Administer tenants, users, and accounts |
+| `mcp:agent-config:admin` | Administer agent configuration |
+
+With named providers, `REQUIRED_SCOPES` lists provider scopes that must be present in the introspected token. `SCOPE_MAP` maps those provider scopes to MCP scopes. For example:
+
+```dotenv
+MCP_HTTP_AUTH_MODE=oauth2
+MCP_AUTHZ_MODE=auto
+MCP_HTTP_OAUTH2_PROVIDERS=okta
+MCP_HTTP_OAUTH2_OKTA_INTROSPECTION_URL=https://id.example.com/oauth2/default/v1/introspect
+MCP_HTTP_OAUTH2_OKTA_CLIENT_ID=
+MCP_HTTP_OAUTH2_OKTA_CLIENT_SECRET=
+MCP_HTTP_OAUTH2_OKTA_REQUIRED_SCOPES=api.invoke
+MCP_HTTP_OAUTH2_OKTA_SCOPE_MAP=api.invoke:mcp:invoke,api.read:mcp:read,api.write:mcp:write,api.admin:mcp:admin
+```
+
+In `auto` authorization mode, OAuth2 requests use scope authorization. `oauth-scopes` forces scope authorization; `admin-key` uses the legacy admin-key checks instead. A provider scope not included in `SCOPE_MAP` is not available as an MCP authorization scope. See [.env.example](.env.example) for additional provider settings.
+
 Agent/A2A/schedules:
 
 - `MCP_AGENT_WORKER_ENABLED`, `MCP_AGENT_MAX_GOAL_BYTES`, `MCP_AGENT_MAX_TASK_RUN_TIME_MS`
