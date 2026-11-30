@@ -7,6 +7,7 @@ const upstream = createUpstreamClient({
   url: config.upstreamUrl,
   token: config.upstreamToken,
   timeoutMs: config.requestTimeoutMs,
+  proxyBootstrapToken: config.proxyBootstrapToken,
   forwardMcpizeIdentity: config.forwardMcpizeIdentity
 });
 const server = createProxyServer({ config, upstream });

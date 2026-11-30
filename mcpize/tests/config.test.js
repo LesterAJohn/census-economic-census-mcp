@@ -18,11 +18,18 @@ test("loads the MCPize deployment configuration", () => {
   assert.equal(config.healthPath, "/health");
   assert.equal(config.mcpPath, "/mcp");
   assert.equal(config.forwardMcpizeIdentity, false);
+  assert.equal(config.proxyBootstrapToken, "");
+  assert.equal(config.requireMcpizeUserId, false);
 });
 
 test("supports explicit trusted identity forwarding", () => {
-  const config = loadConfig(validEnv({ FORWARD_MCPIZE_IDENTITY: "true" }));
+  const config = loadConfig(validEnv({
+    FORWARD_MCPIZE_IDENTITY: "true",
+    UPSTREAM_PROXY_BOOTSTRAP_TOKEN: "proxy-secret"
+  }));
   assert.equal(config.forwardMcpizeIdentity, true);
+  assert.equal(config.proxyBootstrapToken, "proxy-secret");
+  assert.equal(config.requireMcpizeUserId, true);
 });
 
 test("rejects unsafe upstream URLs and malformed booleans", () => {

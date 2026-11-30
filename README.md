@@ -6,6 +6,7 @@ Secure, multi-user MCP access to the official U.S. Census Bureau Economic Census
 
 - Upstream: <https://github.com/LesterAJohn/skeleton-mcp>
 - Copied skeleton source commit: `a2dbf2f7aa444365effd44dd5b3df9e92a6fe399`
+- Upstream updates integrated through: `bfbf26a6939a` (trusted proxy user initialization).
 - Requested hint checked: `8925ef58444984a43d937535e64aa5a5769de6a8`; it resolves in the source repository and is an ancestor of the copied commit.
 - Adaptation: `census-economic-census-mcp` / `LesterAJohn/census-economic-census-mcp`
 - This standalone repository has a fresh Git history; it is not a fork.
@@ -20,6 +21,7 @@ The preserved source documents are in [API-DOCS.md](API-DOCS.md) and [docs/](doc
 - Vault-backed multi-user token index, default-principal fallback, bearer/OAuth seeding, and Vault token lifecycle tools.
 - Vault Agent file, listener, or both runtime modes, including Postgres-backed non-secret pointers.
 - Multi-tenant user/account identity with default scope fallback and cross-scope checks.
+- Optional trusted Apify/MCPize caller identity and per-user initialization.
 - Postgres configuration, agent config, tasks, memory, schedules, grants, audit data, and checkpoints.
 - Mandatory agent/A2A and dedicated pg-boss worker infrastructure in supported Compose flows.
 - Vault Raft persistence, managed unseal-key init ordering, and external Vault/Postgres deployment support.
@@ -191,6 +193,7 @@ HTTP/auth:
 
 - `MCP_HTTP_HOST`, `MCP_HTTP_PORT`, `MCP_HTTP_PATH`, `MCP_HTTP_HEALTH_PATH`
 - `MCP_HTTP_AUTH_MODE=token|oauth2|both`, `MCP_HTTP_TOKEN_SOURCE`
+- optional `MCP_HTTP_APIFY_PROXY_TOKEN` and `MCP_HTTP_MCPIZE_PROXY_TOKEN`
 - static/Vault token, scope, audience, OAuth provider/introspection settings
 - body/rate/IP/origin limits
 - `MCP_HTTP_PUBLISH_HOST` (Compose host publication default `127.0.0.1`)
@@ -210,6 +213,7 @@ OAuth2 introspection can require scopes from the identity provider and map provi
 | `mcp:write` | Authorize scoped mutating operations and agent capabilities |
 | `mcp:admin` | Administrative scope; also satisfies other required MCP scopes |
 | `mcp:tenancy:admin` | Administer tenants, users, and accounts |
+| `mcp:proxy:initialize` | Initialize a trusted proxy caller in its fixed platform tenant |
 | `mcp:agent-config:admin` | Administer agent configuration |
 
 With named providers, `REQUIRED_SCOPES` lists provider scopes that must be present in the introspected token. `SCOPE_MAP` maps those provider scopes to MCP scopes. For example:
@@ -246,6 +250,18 @@ Native TLS remains available by setting `MCP_HTTP_TLS_ENABLED=true` and supplyin
 Use [docker-compose.external.yml](docker-compose.external.yml) for an app-only deployment against existing Vault/Postgres. Set `VAULT_*` and `POSTGRES_*`, the same `MCP_SERVER_NAME`, and use one Postgres database for application and pg-boss state. Production Vault should use TLS and least-privilege AppRole/token policy rather than the development root token.
 
 A trusted reverse proxy uses the default `MCP_HTTP_TLS_ENABLED=false` together with an explicitly configured `MCP_HTTP_TRUST_PROXY=true`; keep the app-to-proxy HTTP path internal. For native TLS, enable it explicitly and configure cert/key/passphrase/min-version settings. Rotation of native TLS material requires a process restart. Certificate provisioning, renewal, Vault Raft backup/restore, and Vault hardening are operator responsibilities documented in [vault-production/README.md](vault-production/README.md).
+
+### Hosted MCP proxies
+
+The standalone [Apify proxy](apify/DEPLOYMENT.md) and [MCPize proxy](mcpize/DEPLOYMENT.md) are alternatives. Both require a reachable HTTPS upstream and use a publisher-managed bearer token; neither refreshes that token. Local loopback is not reachable from the hosted platform, so use a trusted HTTPS reverse proxy or tunnel. Keep deployments private until verified.
+
+By default all callers share the upstream token's principal. To enable per-caller scope:
+
+1. Configure separate random `MCP_HTTP_APIFY_PROXY_TOKEN` and/or `MCP_HTTP_MCPIZE_PROXY_TOKEN` secrets on the upstream. Set the matching platform proxy's `UPSTREAM_PROXY_BOOTSTRAP_TOKEN`; never expose these secrets to callers.
+2. Give the upstream bearer token `mcp:proxy:initialize` and any other strictly necessary scopes. In Vault-token mode the default HTTP admission also requires `mcp:invoke`; OAuth scope maps must include the provider's corresponding scopes.
+3. Ensure the platform gateway authenticates callers and supplies trusted user IDs, strips any client-supplied identity headers, and cannot be bypassed. Each caller invokes `proxy_user_initialize` before other tools. This idempotently creates/verifies its principal under the fixed `apify` or `mcpize` tenant and accepts optional non-secret configuration.
+
+Platform IDs are mapped to deterministic SHA-256-based principal IDs so distinct IDs cannot collide in normalized Census Vault paths. The returned principal ID is therefore not the raw platform user ID. Disabled tenants or principals are not re-enabled. Only enable this integration for trusted proxies: the publisher token's scopes are inherited by every caller. In particular, do not give marketplace users `mcp:admin` or an admin key merely to set Census credentials; use a separately authorized provisioning workflow. With bootstrap secrets unset, existing shared-principal behavior is unchanged.
 
 ## Agent and A2A
 

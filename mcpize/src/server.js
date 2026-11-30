@@ -111,6 +111,10 @@ export function createProxyServer({
       writeMcpError(response, 405, "Method not allowed");
       return;
     }
+    if (config.requireMcpizeUserId && !request.headers["x-mcpize-user-id"]) {
+      writeMcpError(response, 401, "Missing MCPize caller identity");
+      return;
+    }
 
     try {
       const body = request.method === "POST"

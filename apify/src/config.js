@@ -66,6 +66,7 @@ export function loadConfig(input = process.env) {
   const upstreamToken = required("UPSTREAM_OAUTH_TOKEN", input.UPSTREAM_OAUTH_TOKEN);
   const actorRunId = input.ACTOR_RUN_ID?.trim() ?? "";
   const apifyToken = input.APIFY_TOKEN?.trim() ?? "";
+  const proxyBootstrapToken = input.UPSTREAM_PROXY_BOOTSTRAP_TOKEN?.trim() ?? "";
 
   if (Boolean(actorRunId) !== Boolean(apifyToken)) {
     throw new Error("ACTOR_RUN_ID and APIFY_TOKEN must be configured together");
@@ -101,6 +102,7 @@ export function loadConfig(input = process.env) {
     ),
     upstreamUrl,
     upstreamToken,
+    proxyBootstrapToken,
     actorRunId,
     apifyToken,
     billingApiUrl: new URL(
@@ -113,6 +115,6 @@ export function loadConfig(input = process.env) {
     ),
     toolBilling: parseToolBilling(input.MCP_PROXY_TOOL_BILLING),
     billingEnabled: Boolean(actorRunId && apifyToken),
-    requireApifyUserId: Boolean(actorRunId)
+    requireApifyUserId: Boolean(actorRunId || proxyBootstrapToken)
   };
 }

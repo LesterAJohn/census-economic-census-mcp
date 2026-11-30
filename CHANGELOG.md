@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Integrated upstream trusted Apify/MCPize proxy caller initialization, scope mapping, deployment runbooks, and proxy identity forwarding. Proxy principals use deterministic hashed platform IDs to prevent collisions in Census Vault paths.
+
 - Added delegated `mcp:tenancy:admin` and `mcp:agent-config:admin` scopes with global `mcp:admin` compatibility. The MCP server now manages explicit tenant/user activation, restricts delegated scopes to authenticated or claimed tenant IDs, blocks disabled identities during HTTP authentication, provides cross-user agent-config tools, and atomically audits administrative actor/target metadata.
 
 - Added native TLS termination for the HTTP transport via `node:https`: `MCP_HTTP_TLS_ENABLED`, `MCP_HTTP_TLS_CERT_PATH`, `MCP_HTTP_TLS_KEY_PATH`, optional `MCP_HTTP_TLS_KEY_PASSPHRASE` and `MCP_HTTP_TLS_MIN_VERSION` (default `TLSv1.2`). HTTP defaults to `MCP_HTTP_TLS_ENABLED=false` for loopback or a trusted internal reverse proxy, while enabling native TLS still fails fast on missing/unreadable cert or key; the A2A public URL fallback and startup log use the active scheme. Compose publications default to loopback.

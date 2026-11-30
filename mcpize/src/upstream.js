@@ -39,6 +39,7 @@ export function createUpstreamClient({
   url,
   token,
   timeoutMs,
+  proxyBootstrapToken = "",
   forwardMcpizeIdentity = false,
   fetchImpl = fetch
 }) {
@@ -53,6 +54,14 @@ export function createUpstreamClient({
         : MCP_REQUEST_HEADERS;
       const requestHeaders = selectHeaders(headers, headerNames);
       requestHeaders.set("authorization", `Bearer ${token}`);
+      if (proxyBootstrapToken) {
+        const userId = readHeader(headers, "x-mcpize-user-id");
+        if (userId) {
+          requestHeaders.set("x-mcp-proxy-platform", "mcpize");
+          requestHeaders.set("x-mcp-proxy-user-id", String(userId));
+          requestHeaders.set("x-mcp-proxy-token", proxyBootstrapToken);
+        }
+      }
 
       const timeoutController = new AbortController();
       const timer = setTimeout(() => timeoutController.abort(), timeoutMs);

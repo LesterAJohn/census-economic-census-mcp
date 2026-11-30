@@ -460,6 +460,87 @@ export class ConfigStore {
     }, audit);
   }
 
+  async initializeProxyUser({
+    tenantId,
+    userId,
+    metadata = {},
+    configuration = {}
+  }, audit = null) {
+    await this.initialize();
+    const normalizedTenantId = String(tenantId ?? "").trim();
+    const normalizedUserId = String(userId ?? "").trim();
+    if (!normalizedTenantId || !normalizedUserId) {
+      throw Object.assign(new Error("tenantId and userId are required"), { status: 400 });
+    }
+
+    return this.transactionWithAudit(async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [
+        this.namespace.postgres,
+        `${normalizedTenantId}:user:${normalizedUserId}`
+      ]);
+      const tenantResult = await client.query(
+        `INSERT INTO ${this.namespace.tenantsTable} (tenant_id, metadata)
+         VALUES ($1, $2::jsonb)
+         ON CONFLICT (tenant_id) DO NOTHING
+         RETURNING tenant_id`,
+        [normalizedTenantId, JSON.stringify({ source: metadata.source ?? "trusted-proxy" })]
+      );
+      const tenantCreated = tenantResult.rowCount > 0;
+      const tenant = await client.query(
+        `SELECT * FROM ${this.namespace.tenantsTable} WHERE tenant_id=$1 FOR UPDATE`,
+        [normalizedTenantId]
+      );
+      if (!tenant.rows[0]?.active) {
+        throw Object.assign(new Error("Tenant is disabled"), { status: 403 });
+      }
+
+      const principalResult = await client.query(
+        `INSERT INTO ${this.namespace.tenantPrincipalsTable}
+           (tenant_id, principal_type, principal_id, metadata)
+         VALUES ($1, 'user', $2, $3::jsonb)
+         ON CONFLICT (tenant_id, principal_type, principal_id) DO NOTHING
+         RETURNING principal_id`,
+        [normalizedTenantId, normalizedUserId, JSON.stringify(redactObject(metadata, false))]
+      );
+      const principalCreated = principalResult.rowCount > 0;
+      const principal = await client.query(
+        `SELECT * FROM ${this.namespace.tenantPrincipalsTable}
+         WHERE tenant_id=$1 AND principal_type='user' AND principal_id=$2
+         FOR UPDATE`,
+        [normalizedTenantId, normalizedUserId]
+      );
+      if (!principal.rows[0]?.active) {
+        throw Object.assign(new Error("Principal is disabled"), { status: 403 });
+      }
+
+      const rows = [];
+      for (const [key, value] of Object.entries(configuration)) {
+        const result = await client.query(
+          `INSERT INTO ${this.tableName} (tenant_id, principal_type, principal_id, key, value, updated_at)
+           VALUES ($1, 'user', $2, $3, $4::jsonb, NOW())
+           ON CONFLICT (tenant_id, principal_type, principal_id, key)
+           DO UPDATE SET value=EXCLUDED.value, updated_at=NOW()
+           RETURNING key, value, updated_at`,
+          [normalizedTenantId, normalizedUserId, key, JSON.stringify(value)]
+        );
+        rows.push(result.rows[0]);
+      }
+
+      return {
+        tenantCreated,
+        principalCreated,
+        scope: {
+          tenantId: normalizedTenantId,
+          principalType: "user",
+          principalId: normalizedUserId,
+          userId: normalizedUserId,
+          accountId: null
+        },
+        configuration: rows
+      };
+    }, audit);
+  }
+
   async getPrincipal({ tenantId, principalType, principalId }) {
     await this.initialize();
     const result = await this.pool.query(

@@ -211,6 +211,7 @@ export function createHttpMcpServer({
   authTokens,
   tokenVerifier,
   oauth2Verifier,
+  identityResolver,
   trustedProxy,
   allowedOrigins,
   allowedIps,
@@ -362,6 +363,9 @@ export function createHttpMcpServer({
         finalize(401);
         return;
       }
+      const metadata = identityResolver
+        ? await identityResolver.resolve(req.headers, authenticated.metadata ?? null)
+        : authenticated.metadata ?? null;
 
       res.once("finish", () => {
         finalize(res.statusCode || 200);
@@ -377,7 +381,7 @@ export function createHttpMcpServer({
         }
         const requestBody = await readJsonBody(req, maxBodyBytes);
         const response = await a2aService.handle(requestBody, {
-          identity: authenticated.metadata ?? null,
+          identity: metadata,
           requestId
         });
         if (response && typeof response[Symbol.asyncIterator] === "function") {
@@ -398,13 +402,18 @@ export function createHttpMcpServer({
         return;
       }
       await withAuthenticatedContext(
-        { metadata: authenticated.metadata ?? null, requestId, ip },
+        { metadata, requestId, ip },
         () => handleMcpRequest(req, res)
       );
     } catch (error) {
       const status = Number(error?.status);
-      if (status === 400 || status === 413) {
-        writeJsonRpcError(res, status, error.message, status === 400 ? -32600 : -32000);
+      if ([400, 401, 403, 413].includes(status)) {
+        writeJsonRpcError(
+          res,
+          status,
+          error.message,
+          status === 400 || status === 413 ? -32600 : -32001
+        );
         finalize(status);
       } else {
         logger.error("Unhandled HTTP MCP/A2A server error", error);

@@ -136,6 +136,23 @@ export function createA2AService({ agentService, mcpServerName, version, publicU
         };
       }
       const scope = agentService.scopeFromAuth({ metadata: identity });
+      if (identity?.proxy && typeof agentService.configStore.assertActivePrincipal === "function") {
+        try {
+          await agentService.configStore.assertActivePrincipal(scope);
+        } catch (error) {
+          if (error?.status !== 403 && error?.status !== 404) throw error;
+          return {
+            jsonrpc: "2.0",
+            id: body?.id ?? null,
+            error: {
+              code: -32003,
+              message: error?.status === 403
+                ? "Proxy caller is disabled"
+                : "Proxy caller must be initialized"
+            }
+          };
+        }
+      }
       const context = new ServerCallContext({
         state: new Map([
           ["auth_metadata", identity],

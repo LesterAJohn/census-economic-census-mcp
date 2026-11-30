@@ -5,6 +5,7 @@ const canonicalScopes = new Set([
   "mcp:admin",
   "mcp:agent",
   "mcp:tenancy:admin",
+  "mcp:proxy:initialize",
   "mcp:agent-config:admin"
 ]);
 
@@ -34,7 +35,7 @@ export function loadOAuth2Providers(source = process.env) {
     }
     const scopeMap = {};
     for (const entry of String(value("SCOPE_MAP")).split(",").map((item) => item.trim()).filter(Boolean)) {
-      const match = /^([^\s,]+):(mcp:(?:invoke|read|write|admin|agent|tenancy:admin|agent-config:admin))$/.exec(entry);
+      const match = /^([^\s,]+):(mcp:(?:invoke|read|write|admin|agent|tenancy:admin|proxy:initialize|agent-config:admin))$/.exec(entry);
       if (!match || Object.hasOwn(scopeMap, match[1]) || !canonicalScopes.has(match[2])) {
         throw new Error(`${prefix}SCOPE_MAP must contain unique provider.scope:mcp:scope entries`);
       }

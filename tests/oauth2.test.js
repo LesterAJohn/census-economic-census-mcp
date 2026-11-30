@@ -43,7 +43,7 @@ test("OAuth provider configuration preserves legacy settings and parses named pr
   const providers = loadOAuth2Providers({
     MCP_HTTP_OAUTH2_PROVIDERS: "okta,keycloak",
     MCP_HTTP_OAUTH2_OKTA_INTROSPECTION_URL: "https://okta.example/introspect",
-    MCP_HTTP_OAUTH2_OKTA_SCOPE_MAP: "api.invoke:mcp:invoke,api.admin:mcp:admin,api.tenancy:mcp:tenancy:admin,api.agent-config:mcp:agent-config:admin",
+    MCP_HTTP_OAUTH2_OKTA_SCOPE_MAP: "api.invoke:mcp:invoke,api.admin:mcp:admin,api.tenancy:mcp:tenancy:admin,api.agent-config:mcp:agent-config:admin,api.proxy:mcp:proxy:initialize",
     MCP_HTTP_OAUTH2_KEYCLOAK_INTROSPECTION_URL: "https://keycloak.example/introspect",
     MCP_HTTP_OAUTH2_KEYCLOAK_CACHE_TTL_MS: "0"
   });
@@ -52,7 +52,8 @@ test("OAuth provider configuration preserves legacy settings and parses named pr
     "api.invoke": "mcp:invoke",
     "api.admin": "mcp:admin",
     "api.tenancy": "mcp:tenancy:admin",
-    "api.agent-config": "mcp:agent-config:admin"
+    "api.agent-config": "mcp:agent-config:admin",
+    "api.proxy": "mcp:proxy:initialize"
   });
   assert.equal(providers[1].cacheTtlMs, 0);
 });

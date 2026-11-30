@@ -3,7 +3,9 @@ import { z } from "zod";
 import { env } from "../config/env.js";
 import { deriveNamespaceNames } from "../config/namespace.js";
 import { getAuthenticatedContext } from "../auth/context.js";
+import { proxyPrincipalId } from "../http/proxyIdentity.js";
 import {
+  assertScope,
   assertTenantAccess,
   authorize,
   authorizeAgentConfig,
@@ -53,6 +55,7 @@ const AGENT_TOOL_CATALOG = [
 
 const TOOL_CATALOG = [
   ...[
+    ["proxy_user_initialize", "mutating", false, "Initialize the trusted proxy caller under its platform tenant."],
     ["config_list", "read-only", false, "List Postgres configuration rows for the authenticated/default principal."],
     ["config_get", "read-only", false, "Read one Postgres configuration value for the authenticated/default principal."],
     ["config_set", "mutating", true, "Set a non-secret Postgres configuration value for the authenticated/default principal."],
@@ -732,11 +735,33 @@ export function createMcpServer({
   const registry = new ToolRegistry({ adminAuthKey, authzMode });
   const originalRegisterTool = server.registerTool.bind(server);
   server.registerTool = (toolName, config, handler) => {
-    const registered = originalRegisterTool(toolName, config, handler);
+    const guardedHandler = async (args) => {
+      const metadata = getAuthenticatedContext()?.metadata;
+      if (
+        metadata?.proxy &&
+        toolName !== "proxy_user_initialize" &&
+        typeof configStore.assertActivePrincipal === "function"
+      ) {
+        try {
+          await configStore.assertActivePrincipal({
+            tenantId: metadata.tenantId,
+            principalType: "user",
+            principalId: metadata.userId
+          });
+        } catch (error) {
+          return {
+            ...asText(classifyToolError(error)),
+            isError: true
+          };
+        }
+      }
+      return handler(args);
+    };
+    const registered = originalRegisterTool(toolName, config, guardedHandler);
     if (config.enabled === false) registered.enabled = false;
     const catalogEntry = [...TOOL_CATALOG, ...PGBOSS_TOOL_CATALOG, ...AGENT_TOOL_CATALOG, ...SCHEDULE_TOOL_CATALOG]
       .find((entry) => entry.name === toolName);
-    registry.register(toolName, config, handler, {
+    registry.register(toolName, config, guardedHandler, {
       requiresAuthorizationKey: Boolean(catalogEntry?.requiresAuthorizationKey)
     });
     return registered;
@@ -874,13 +899,14 @@ export function createMcpServer({
   function adminAudit(operation, target = {}, details = {}) {
     const context = getAuthenticatedContext();
     const identity = context?.metadata ?? {};
+    const actor = identity.actor ?? identity;
     return {
       operation,
       actor: {
-        tenantId: identity.tenantId,
-        principalType: identity.principalType,
-        principalId: identity.principalId ?? identity.accountId ?? identity.userId,
-        authMethod: identity.authMethod,
+        tenantId: actor.tenantId,
+        principalType: actor.principalType,
+        principalId: actor.principalId ?? actor.accountId ?? actor.userId,
+        authMethod: actor.authMethod,
         scopes: identity.scopes ?? []
       },
       target,
@@ -2113,6 +2139,75 @@ export function createMcpServer({
     assertTenancyAdmin(authorizationKey);
     if (usesScopeAuthorization(authzMode)) assertTenantAccess(tenantId);
   };
+
+  server.registerTool(
+    "proxy_user_initialize",
+    {
+      description:
+        "Idempotently initialize the trusted Apify or MCPize caller and optional non-secret configuration. Tenant and user come only from validated proxy headers.",
+      enabled: Boolean(
+        process.env.MCP_HTTP_APIFY_PROXY_TOKEN ||
+          process.env.MCP_HTTP_MCPIZE_PROXY_TOKEN ||
+          env.transport.http.trustedProxyIdentitySecrets.apify ||
+          env.transport.http.trustedProxyIdentitySecrets.mcpize
+      ),
+      inputSchema: z.object({
+        configuration: z.record(z.string(), z.unknown()).optional()
+      })
+    },
+    withErrorHandling(async ({ configuration = {} }) => {
+      const metadata = getAuthenticatedContext()?.metadata;
+      if (!metadata?.proxy?.platform || !metadata?.proxy?.userId) {
+        throw Object.assign(
+          new Error("Trusted proxy identity is required"),
+          { status: 403 }
+        );
+      }
+      if (
+        metadata.tenantId !== metadata.proxy.platform ||
+        metadata.principalType !== "user" ||
+        metadata.principalId !== proxyPrincipalId(metadata.proxy.userId) ||
+        metadata.userId !== metadata.principalId
+      ) {
+        throw Object.assign(
+          new Error("Trusted proxy identity does not match the effective user scope"),
+          { status: 403 }
+        );
+      }
+      assertScope("mcp:proxy:initialize");
+      for (const key of Object.keys(configuration)) {
+        if (!key || key.length > 512) {
+          throw Object.assign(new Error("Configuration keys must contain 1 to 512 characters"), { status: 400 });
+        }
+      }
+      assertConfigContainsNoSecrets(configuration);
+      if (typeof configStore.initializeProxyUser !== "function") {
+        throw Object.assign(new Error("Proxy user initialization is unavailable"), { status: 501 });
+      }
+      return {
+        ok: true,
+        status: 200,
+        data: await configStore.initializeProxyUser(
+          {
+            tenantId: metadata.proxy.platform,
+            userId: metadata.principalId,
+            metadata: {
+              source: metadata.proxy.platform
+            },
+            configuration
+          },
+          adminAudit(
+            "proxy_user_initialize",
+            {
+              tenantId: metadata.proxy.platform,
+              principalType: "user",
+              principalId: metadata.principalId
+            }
+          )
+        )
+      };
+    })
+  );
 
   server.registerTool(
     "tenancy_tenant_get",

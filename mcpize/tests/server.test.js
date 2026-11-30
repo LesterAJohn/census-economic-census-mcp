@@ -106,7 +106,20 @@ test("rejects oversized requests before forwarding", async () => {
       headers: { "content-type": "application/json" },
       body: "x".repeat(17)
     });
+
     assert.equal(response.status, 413);
+    assert.equal(upstreamCalls, 0);
+  });
+});
+
+test("requires a platform caller when proxy bootstrap is enabled", async () => {
+  let upstreamCalls = 0;
+  await withServer({
+    config: testConfig({ requireMcpizeUserId: true }),
+    upstream: { async request() { upstreamCalls += 1; } }
+  }, async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/mcp`, { method: "POST" });
+    assert.equal(response.status, 401);
     assert.equal(upstreamCalls, 0);
   });
 });

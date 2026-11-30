@@ -207,6 +207,10 @@ export const env = {
         timeoutMs: positiveNumber("MCP_HTTP_OAUTH2_TIMEOUT_MS", "5000"),
         cacheTtlMs: positiveNumber("MCP_HTTP_OAUTH2_CACHE_TTL_MS", "30000")
       },
+      trustedProxyIdentitySecrets: {
+        apify: process.env.MCP_HTTP_APIFY_PROXY_TOKEN ?? "",
+        mcpize: process.env.MCP_HTTP_MCPIZE_PROXY_TOKEN ?? ""
+      },
       trustedProxy: booleanValue("MCP_HTTP_TRUST_PROXY", false),
       allowedOrigins: parseCsv("MCP_HTTP_ALLOWED_ORIGINS", ""),
       allowedIps: parseCsv("MCP_HTTP_ALLOWED_IPS", ""),

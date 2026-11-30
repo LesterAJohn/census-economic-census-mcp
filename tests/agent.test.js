@@ -544,6 +544,28 @@ test("A2A SDK card serialization and JSON-RPC goal submission use protocol struc
   assert.equal(canceled.result.status.state, "TASK_STATE_CANCELED");
 });
 
+test("A2A proxy initialization checks distinguish missing users from storage failures", async () => {
+  const { agentService } = createA2AMock();
+  const a2a = createA2AService({
+    agentService,
+    mcpServerName: "test-agent",
+    version: "1.0.0",
+    publicUrl: "https://agent.example/a2a"
+  });
+  const input = { jsonrpc: "2.0", id: 1, method: "GetTask", params: { id: "task" } };
+  const context = {
+    identity: { proxy: { platform: "apify" }, scopes: ["mcp:invoke"] }
+  };
+  agentService.configStore.assertActivePrincipal = async () => {
+    throw Object.assign(new Error("Principal not found"), { status: 404 });
+  };
+  assert.equal((await a2a.handle(input, context)).error.message, "Proxy caller must be initialized");
+  agentService.configStore.assertActivePrincipal = async () => {
+    throw new Error("Postgres unavailable");
+  };
+  await assert.rejects(a2a.handle(input, context), /Postgres unavailable/);
+});
+
 test("A2A HTTP card is public while JSON-RPC tasks share HTTP bearer authentication", async () => {
   const { agentService } = createA2AMock();
   const a2aService = createA2AService({

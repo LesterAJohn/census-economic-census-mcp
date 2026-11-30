@@ -25,6 +25,7 @@ test("loads a valid Apify proxy configuration", () => {
   assert.equal(config.toolBilling.get("*"), "tool-request");
   assert.equal(config.billingEnabled, true);
   assert.equal(config.requireApifyUserId, true);
+  assert.equal(config.proxyBootstrapToken, "");
 });
 
 test("rejects unsafe upstream URLs", () => {
@@ -72,4 +73,12 @@ test("local unbilled mode must be explicit", () => {
   }));
   assert.equal(config.billingEnabled, false);
   assert.equal(config.requireApifyUserId, false);
+  assert.equal(config.proxyBootstrapToken, "");
+});
+
+test("supports opt-in proxy bootstrap credentials", () => {
+  const config = loadConfig(validEnv({
+    UPSTREAM_PROXY_BOOTSTRAP_TOKEN: "proxy-secret"
+  }));
+  assert.equal(config.proxyBootstrapToken, "proxy-secret");
 });

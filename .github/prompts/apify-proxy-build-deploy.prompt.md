@@ -77,6 +77,8 @@ Before deployment, require:
 - An environment-variable name resolving to the upstream OAuth token
 - Apify CLI authentication
 - The target Apify Actor or permission to create it
+- Authorized access to the upstream tenancy administration tools, with
+  permission to provision the `apify` tenant and its principal
 
 Never request literal token values in the prompt. Resolve token environment
 variable names at runtime, keep them secret, and never print or persist them.
@@ -84,13 +86,31 @@ variable names at runtime, keep them secret, and never print or persist them.
 If deployment inputs are available:
 
 1. Build and test the proxy.
-2. Configure `UPSTREAM_MCP_URL`.
-3. Store the upstream OAuth token as an Apify secret.
-4. Push a private Actor from `apify/`.
-5. Enable Server Actor mode with `/mcp`.
-6. Verify readiness, MCP initialization, tool listing, and a tool call.
-7. Verify exactly one intended PPE event for a successful billed call.
-8. Leave multi-tenant mode and publication disabled until explicitly approved.
+2. Provision the active `apify` tenant in the upstream MCP tenancy directory.
+   For a skeleton-based upstream, use `tenancy_tenant_get` and, if absent,
+   `tenancy_tenant_create` with `tenantId: "apify"` using an authorized
+   administrator. Reuse an existing active tenant only after confirming it is
+   the intended tenant; stop on conflicts or a disabled tenant, rather than
+   changing existing records without approval. Use the upstream's documented
+   equivalent for other servers; if tenant creation is unavailable, stop and
+   report the blocker.
+3. Ensure the upstream token authenticates as an active user or account in
+   the `apify` tenant with only the required scopes. Create the principal
+   through the upstream's authorized tenancy tools if necessary; obtain or
+   seed the token securely through the supported upstream mechanism. Verify
+   the token's effective tenant and principal, not merely its scope claims.
+   Do not use the tenancy administrator credential as the proxy token.
+4. Configure `UPSTREAM_MCP_URL`.
+5. Store the upstream OAuth token as an Apify secret.
+6. Push a private Actor from `apify/`.
+7. Enable Server Actor mode with `/mcp`.
+8. Verify readiness, MCP initialization, tool listing, and a tool call using
+   the `apify` tenant identity.
+9. Verify exactly one intended PPE event for a successful billed call.
+10. Leave multi-tenant mode and publication disabled until explicitly approved.
+
+The `apify` upstream tenant is shared by the proxy token; creating it does not
+isolate individual Apify callers or enable Apify multi-tenant mode.
 
 If deployment credentials or identifiers are unavailable, stop after
 producing a verified private-build-ready template and report the exact missing
@@ -99,5 +119,6 @@ inputs. Never fabricate or expose credentials.
 COMPLETION REPORT
 
 Report added and modified files, tests, Docker and smoke-test results, private
-Actor/MCP URLs when deployed, billing verification, and whether multi-tenant
-mode and publication remain disabled.
+Actor/MCP URLs when deployed, upstream tenant and principal verification
+without token values, billing verification, and whether multi-tenant mode and
+publication remain disabled.

@@ -3,7 +3,11 @@
 This directory is an independently deployable MCPize HTTP server. It exposes
 Streamable HTTP MCP at `/mcp` and proxies to an external HTTPS MCP endpoint.
 
-The root `skeleton-mcp` server and the Apify proxy are not modified or started.
+The root Census MCP server and the Apify proxy are not modified or started.
+
+See the complete [MCPize deployment runbook](DEPLOYMENT.md) for CLI
+authentication, secret setup, private deployment, marketplace and x402
+pricing, verification, rotation, and rollback.
 
 ## Configuration
 
@@ -16,6 +20,7 @@ environment values in MCPize's supported secret store.
 | --- | --- | --- |
 | `UPSTREAM_MCP_URL` | Yes | Absolute HTTPS URL of the upstream MCP endpoint |
 | `UPSTREAM_OAUTH_TOKEN` | Yes, secret | OAuth bearer token sent only upstream |
+| `UPSTREAM_PROXY_BOOTSTRAP_TOKEN` | No, secret | Shared secret matching upstream `MCP_HTTP_MCPIZE_PROXY_TOKEN` |
 | `PORT` | No | MCPize-provided HTTP port; defaults to 8080 locally |
 | `UPSTREAM_REQUEST_TIMEOUT_MS` | No | Upstream timeout; defaults to 30000 |
 | `MCP_PROXY_MAX_REQUEST_BYTES` | No | Request body limit; defaults to 1048576 |
@@ -25,6 +30,40 @@ environment values in MCPize's supported secret store.
 The caller's MCPize `Authorization` header is never forwarded. The proxy uses
 the configured publisher OAuth token instead. Redirects are rejected so that
 token cannot leave the configured upstream host.
+
+When `UPSTREAM_PROXY_BOOTSTRAP_TOKEN` is configured, `X-MCPize-User-ID` is
+required and forwarded as a protected, normalized caller identity. The
+publisher token must have `mcp:proxy:initialize`, and the client should call
+`proxy_user_initialize` once before scoped operations. Repeated initialization
+is safe. When the bootstrap secret is unset, the proxy retains its previous
+shared-token behavior.
+
+The Census upstream derives a deterministic hashed principal ID from the
+platform user ID to avoid Vault path collisions. Publisher scopes apply to every
+caller; do not grant marketplace callers admin access to provision Census keys.
+
+## Upstream deployment tenant
+
+Without `UPSTREAM_PROXY_BOOTSTRAP_TOKEN`, this proxy uses the publisher OAuth
+identity and a separate upstream administrator must pre-provision whatever
+shared tenant/principal that token represents.
+
+With the bootstrap secret configured, anonymous identity requests are rejected.
+Do not accept caller-provided `tenantId` or `userId`; the proxy derives the
+principal from MCPize's trusted `X-MCPize-User-ID` and targets the fixed
+`mcpize` tenant. The first client after deployment should call:
+
+```json
+{
+  "name": "proxy_user_initialize",
+  "arguments": {
+    "configuration": {}
+  }
+}
+```
+
+The call is idempotent. Disabled tenants or principals must be resolved by an
+upstream administrator rather than being re-enabled automatically.
 
 ## Endpoints
 
@@ -41,8 +80,10 @@ streamed without buffering; other responses use the configured response limit.
 MCPize supplies trusted headers such as `X-MCPize-User-ID`,
 `X-MCPize-Server-ID`, and `X-MCPize-Subscription-ID`. They can be absent for
 anonymous requests. By default the proxy does not forward them upstream.
-Enable `FORWARD_MCPIZE_IDENTITY=true` only when the upstream explicitly needs
-and safely handles MCPize user identity.
+`FORWARD_MCPIZE_IDENTITY=true` separately forwards the original
+`X-MCPize-*` advisory headers. It is not required for the protected
+initialization identity and should remain false unless the upstream explicitly
+needs and safely handles those headers.
 
 ## Billing
 
@@ -80,9 +121,11 @@ UPSTREAM_OAUTH_TOKEN="$UPSTREAM_OAUTH_TOKEN" \
 npm start
 ```
 
-## Deploy
+## Deployment summary
 
 ```bash
+cd mcpize
+mcpize login
 mcpize doctor
 mcpize secrets set UPSTREAM_MCP_URL
 mcpize secrets set UPSTREAM_OAUTH_TOKEN

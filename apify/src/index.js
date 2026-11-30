@@ -7,6 +7,7 @@ const config = loadConfig();
 const upstream = createUpstreamClient({
   url: config.upstreamUrl,
   token: config.upstreamToken,
+  proxyBootstrapToken: config.proxyBootstrapToken,
   timeoutMs: config.requestTimeoutMs
 });
 const biller = createBiller({

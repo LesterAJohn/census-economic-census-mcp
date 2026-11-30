@@ -66,6 +66,32 @@ test("forwards MCPize identity only when explicitly enabled", async () => {
   assert.equal(captured.headers.get("x-mcpize-subscription-id"), "subscription-1");
 });
 
+test("forwards normalized trusted proxy identity with bootstrap configuration", async () => {
+  let captured;
+  const upstream = createUpstreamClient({
+    url: new URL("https://mcp.example.test/mcp"),
+    token: "upstream-secret",
+    proxyBootstrapToken: "proxy-secret",
+    timeoutMs: 1000,
+    fetchImpl: async (_url, options) => {
+      captured = options;
+      return new Response(null, { status: 204 });
+    }
+  });
+
+  await upstream.request({
+    method: "GET",
+    headers: {
+      "x-mcpize-user-id": "user-1",
+      "x-mcp-proxy-user-id": "spoofed"
+    }
+  });
+
+  assert.equal(captured.headers.get("x-mcp-proxy-platform"), "mcpize");
+  assert.equal(captured.headers.get("x-mcp-proxy-user-id"), "user-1");
+  assert.equal(captured.headers.get("x-mcp-proxy-token"), "proxy-secret");
+});
+
 test("rejects upstream redirects", async () => {
   const upstream = createUpstreamClient({
     url: new URL("https://mcp.example.test/mcp"),

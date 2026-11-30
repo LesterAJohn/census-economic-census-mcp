@@ -17,3 +17,6 @@ secrets:
   - name: UPSTREAM_OAUTH_TOKEN
     required: true
     description: OAuth bearer token sent only to the configured upstream MCP endpoint.
+  - name: UPSTREAM_PROXY_BOOTSTRAP_TOKEN
+    required: false
+    description: Shared secret matching the upstream MCP_HTTP_MCPIZE_PROXY_TOKEN.

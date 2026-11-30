@@ -72,6 +72,8 @@ export function loadConfig(input = process.env) {
     ),
     upstreamUrl: parseUpstreamUrl(input.UPSTREAM_MCP_URL),
     upstreamToken: required("UPSTREAM_OAUTH_TOKEN", input.UPSTREAM_OAUTH_TOKEN),
+    proxyBootstrapToken: input.UPSTREAM_PROXY_BOOTSTRAP_TOKEN?.trim() ?? "",
+    requireMcpizeUserId: Boolean(input.UPSTREAM_PROXY_BOOTSTRAP_TOKEN?.trim()),
     forwardMcpizeIdentity: booleanValue(
       "FORWARD_MCPIZE_IDENTITY",
       input.FORWARD_MCPIZE_IDENTITY,

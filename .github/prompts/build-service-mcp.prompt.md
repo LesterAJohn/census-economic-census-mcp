@@ -253,6 +253,15 @@ GitHub Actions workflows, and a committed/synchronized repository.
   agent execution, A2A, scheduling, and alternate execution paths.
 - Never persist or replay authorizationKey or caller bearer tokens
   in tasks, schedules, checkpoints, or agent memory.
+- Document the complete OAuth scope contract for the generated MCP:
+  list every accepted scope, map each scope to its purpose and the tools,
+  endpoints, or operations it authorizes, and distinguish read-only,
+  mutating, and admin-only capabilities.
+- Preserve and document the skeleton scopes `mcp:invoke`, `mcp:read`,
+  `mcp:write`, and `mcp:admin` when applicable, plus any service-specific
+  upstream OAuth scopes discovered from the API documentation.
+- Do not document an OAuth scope that is not implemented or accepted by
+  the authorization configuration.
 - Preserve the skeleton's authorized execution and revocable grant
   mechanisms; do not invent agent authorization bypasses.
 - Redact credential and authorization inputs before logging, tracing,
@@ -529,6 +538,19 @@ Document:
 - The selected MCP_HTTP_TLS_ENABLED default, native TLS certificate/key
   provisioning, trusted-proxy alternative, and HTTP/HTTPS client URLs.
 - Environment selection and tenant/principal authorization.
+- An OAuth authorization section in README.md containing the complete
+  accepted-scope table: scope name, purpose, required authentication
+  mode, permitted tool/operation classes, and whether an operation is
+  read-only, mutating, or admin-only. Include `mcp:invoke`, `mcp:read`,
+  `mcp:write`, and `mcp:admin` as applicable, and include each
+  service-specific upstream OAuth scope actually required by the adapter.
+  State which scopes are required for HTTP OAuth authorization, client
+  registration/scopes requested, and which capabilities require
+  `mcp:admin` or `mcp:write` rather than a raw bearer token or
+  authorization key.
+- OAuth examples in README.md must use placeholder scope values and must
+  match the configured scope map and tool authorization checks exactly;
+  do not omit scopes because a request type is not currently exercised.
 - Vault/Postgres persistence, migration, backup, and recovery.
 - Service credential lifecycle and tool catalog.
 - Mandatory agent/worker/scheduler startup.

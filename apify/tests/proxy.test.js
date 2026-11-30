@@ -46,8 +46,22 @@ test("readiness responds without upstream access", async () => {
     const response = await fetch(`http://127.0.0.1:${port}/`, {
       headers: { "x-apify-container-server-readiness-probe": "1" }
     });
+
     assert.equal(response.status, 200);
     assert.equal(await response.text(), "Ready\n");
+    assert.equal(upstreamCalls, 0);
+  });
+});
+
+test("requires a platform caller when proxy bootstrap is enabled", async () => {
+  let upstreamCalls = 0;
+  await withServer({
+    config: createTestConfig({ requireApifyUserId: true }),
+    upstream: { async request() { upstreamCalls += 1; } },
+    biller: { async charge() {} }
+  }, async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/mcp`, { method: "POST" });
+    assert.equal(response.status, 401);
     assert.equal(upstreamCalls, 0);
   });
 });
@@ -175,6 +189,34 @@ test("forwards upstream OAuth but not caller Apify authorization", async () => {
   assert.equal(captured.options.headers.get("x-actor-request-id"), "actor-request-1");
   assert.equal(captured.options.headers.has("x-apify-user-id"), false);
   assert.equal(result.headers.get("mcp-session-id"), "upstream-session");
+});
+
+test("forwards normalized trusted identity only with a bootstrap token", async () => {
+  let captured;
+  const upstream = createUpstreamClient({
+    url: new URL("https://mcp.example.test/mcp"),
+    token: "upstream-secret",
+    proxyBootstrapToken: "proxy-secret",
+    timeoutMs: 1000,
+    fetchImpl: async (_url, options) => {
+      captured = options;
+      return new Response(null, { status: 204 });
+    }
+  });
+
+  await upstream.request({
+    method: "POST",
+    headers: {
+      "x-apify-user-id": "apify-user-1",
+      "x-mcp-proxy-user-id": "spoofed"
+    },
+    body: Buffer.from("{}")
+  });
+
+  assert.equal(captured.headers.get("x-mcp-proxy-platform"), "apify");
+  assert.equal(captured.headers.get("x-mcp-proxy-user-id"), "apify-user-1");
+  assert.equal(captured.headers.get("x-mcp-proxy-token"), "proxy-secret");
+  assert.equal(captured.headers.has("x-apify-user-id"), false);
 });
 
 test("rejects upstream redirects", async () => {

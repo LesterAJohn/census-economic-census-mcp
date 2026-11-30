@@ -6,6 +6,7 @@ import { createVaultTokenVerifier } from "./vaultTokenAuth.js";
 import { createMultiProviderOAuth2Verifier } from "./oauth2.js";
 import { getVaultTenantPrincipalTokenIndexPath } from "../config/vaultAuthTokenIndex.js";
 import { createA2AService } from "../agent/a2a.js";
+import { createTrustedProxyIdentityResolver } from "./proxyIdentity.js";
 
 async function main() {
   const runtime = createRuntimeServices();
@@ -59,6 +60,28 @@ async function main() {
   });
   const activeTokenVerifier = enforceTenancyStatus(tokenVerifier);
   const activeOAuth2Verifier = enforceTenancyStatus(oauth2Verifier);
+  const proxyIdentityResolver = createTrustedProxyIdentityResolver({
+    secrets: env.transport.http.trustedProxyIdentitySecrets
+  });
+  const identityResolver = {
+    async resolve(headers, metadata) {
+      const resolved = await proxyIdentityResolver.resolve(headers, metadata);
+      if (!resolved?.proxy) return resolved;
+      const scope = runtime.configStore.normalizeScope({
+        tenantId: resolved.tenantId,
+        userId: resolved.userId
+      });
+      const tenant = await runtime.configStore.getTenant(scope.tenantId);
+      if (tenant && !tenant.active) {
+        throw Object.assign(new Error("Tenant is disabled"), { status: 403 });
+      }
+      const principal = await runtime.configStore.getPrincipal(scope);
+      if (principal && !principal.active) {
+        throw Object.assign(new Error("Principal is disabled"), { status: 403 });
+      }
+      return resolved;
+    }
+  };
   const httpScheme = env.transport.http.tls.enabled ? "https" : "http";
   const publicA2aUrl = env.agent.a2aPublicUrl ||
     `${httpScheme}://${env.transport.http.host}:${env.transport.http.port}${env.agent.a2aPath}`;
@@ -78,6 +101,7 @@ async function main() {
     authTokens: env.transport.http.authTokens,
     tokenVerifier: activeTokenVerifier,
     oauth2Verifier: activeOAuth2Verifier,
+    identityResolver,
     tokenSource: env.transport.http.tokenSource,
     a2aService,
     a2aPath: env.agent.a2aPath,

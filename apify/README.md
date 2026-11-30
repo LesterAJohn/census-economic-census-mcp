@@ -3,7 +3,11 @@
 This directory is a standalone Apify Server Actor. It exposes Streamable HTTP
 MCP at `/mcp` and proxies requests to an external HTTPS MCP endpoint.
 
-The root `skeleton-mcp` server is not modified or started by this Actor.
+The root Census MCP server is not modified or started by this Actor.
+
+See the complete [Apify deployment runbook](DEPLOYMENT.md) for Actor creation,
+secret setup, PPE configuration, private validation, multi-tenant checks,
+publication, rotation, and rollback.
 
 ## Configuration
 
@@ -13,6 +17,7 @@ Set these Actor environment variables:
 | --- | --- | --- |
 | `UPSTREAM_MCP_URL` | Yes | Absolute HTTPS URL of the upstream MCP endpoint |
 | `UPSTREAM_OAUTH_TOKEN` | Yes, secret | OAuth bearer token sent only to the configured upstream |
+| `UPSTREAM_PROXY_BOOTSTRAP_TOKEN` | No, secret | Shared secret matching the upstream `MCP_HTTP_APIFY_PROXY_TOKEN` for trusted per-caller scope |
 | `UPSTREAM_REQUEST_TIMEOUT_MS` | No | Upstream initial-request timeout; defaults to 30000 |
 | `MCP_PROXY_TOOL_BILLING` | No | JSON map of tool names to PPE event names; exact names override `*` |
 | `MCP_PROXY_BILLING_TIMEOUT_MS` | No | Apify charge API timeout; defaults to 10000 |
@@ -35,18 +40,57 @@ configured upstream host. Store it as an Apify secret, never in source control.
 Unsafe redirects are rejected so the token cannot be forwarded to another
 host.
 
+If `UPSTREAM_PROXY_BOOTSTRAP_TOKEN` is configured, the Actor forwards the
+platform-authenticated `X-Apify-User-ID` as a protected, normalized trusted
+identity. The upstream publisher token must have `mcp:proxy:initialize`. Call
+`proxy_user_initialize` once per caller before scoped operations; repeated calls
+are safe and do not re-enable disabled tenants or users. Without the bootstrap
+secret, no caller identity is forwarded and existing shared-scope behavior is
+unchanged.
+
+The Census upstream derives a deterministic hashed principal ID from the
+platform user ID to avoid Vault path collisions. Publisher scopes apply to every
+caller; do not grant marketplace callers admin access to provision Census keys.
+
+## Upstream deployment tenant
+
+Without `UPSTREAM_PROXY_BOOTSTRAP_TOKEN`, this proxy uses the publisher OAuth
+identity and a separate upstream administrator must pre-provision whatever
+shared tenant/principal that token represents.
+
+With the bootstrap secret configured, do not accept caller-provided
+`tenantId` or `userId`. The Actor derives the principal from Apify's trusted
+`X-Apify-User-ID`, targets the fixed `apify` tenant, and the upstream
+`proxy_user_initialize` tool creates/verifies the tenant, user, and optional
+non-secret configuration. The first client after deployment should call:
+
+```json
+{
+  "name": "proxy_user_initialize",
+  "arguments": {
+    "configuration": {}
+  }
+}
+```
+
+The call is idempotent. Tenant or principal conflicts that are disabled must be
+resolved by an upstream administrator; initialization never re-enables them.
+
 ## Billing
 
 The included pricing schema defines PPE events for `tools/call`,
-`resources/read`, and `prompts/get`. Readiness, initialization, notifications,
-and listing requests are not charged. Tool pricing is selected from the tool
+`resources/read`, and `prompts/get`. Readiness, MCP protocol initialization,
+notifications, and listing requests are not charged. The
+`proxy_user_initialize` tool is a `tools/call` and is subject to its configured
+event. Charges follow upstream HTTP 2xx status, even if the MCP response
+contains a tool or JSON-RPC error. Tool pricing is selected from the tool
 name in `tools/call` parameters:
 
 ```json
 {
   "service_api_request": "service-api-request",
-  "service_suspend_logging": "service-mutation",
-  "service_resume_logging": "service-mutation",
+  "census_credential_set": "service-mutation",
+  "census_credential_rotate": "service-mutation",
   "*": "tool-request"
 }
 ```
@@ -82,11 +126,11 @@ APIFY_PROXY_ALLOW_UNBILLED_LOCAL=true \
 npm start
 ```
 
-## Deploy
+## Deployment summary
 
-From this directory, configure an Apify secret for `UPSTREAM_OAUTH_TOKEN`,
-set `UPSTREAM_MCP_URL`, then use the Apify CLI to push the Actor. Deploy it
-privately first. Enable Server Actor mode and verify:
+From this directory, authenticate the Apify CLI and run `apify push`.
+Configure the upstream URL and OAuth secret in the Actor, then deploy privately.
+Verify:
 
 1. `GET /` readiness with the Apify probe header.
 2. MCP initialization at `/mcp`.
@@ -94,5 +138,6 @@ privately first. Enable Server Actor mode and verify:
 4. One successful billed tool call.
 5. Exactly one corresponding analytics event.
 
-Use limited permissions. Enable multi-tenant mode and publish only after
-billing, caller isolation, cost, and timeout behavior have been verified.
+Use limited permissions. Publish the multi-caller deployment only after
+billing, per-caller scope isolation, cost, and timeout behavior have been
+verified when trusted bootstrap is enabled.

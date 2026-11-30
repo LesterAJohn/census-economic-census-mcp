@@ -32,6 +32,7 @@ function readHeader(source, name) {
 export function createUpstreamClient({
   url,
   token,
+  proxyBootstrapToken = "",
   timeoutMs,
   fetchImpl = fetch
 }) {
@@ -47,6 +48,14 @@ export function createUpstreamClient({
       const requestId = readHeader(headers, "x-actor-request-id");
       if (requestId) {
         requestHeaders.set("x-actor-request-id", String(requestId));
+      }
+      if (proxyBootstrapToken) {
+        const userId = readHeader(headers, "x-apify-user-id");
+        if (userId) {
+          requestHeaders.set("x-mcp-proxy-platform", "apify");
+          requestHeaders.set("x-mcp-proxy-user-id", String(userId));
+          requestHeaders.set("x-mcp-proxy-token", proxyBootstrapToken);
+        }
       }
 
       const timeoutController = new AbortController();
